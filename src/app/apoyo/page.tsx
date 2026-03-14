@@ -13,6 +13,8 @@ import {
   Zap,
 } from "lucide-react";
 import { athleteProfile } from "@/lib/mock-data";
+import { useToast, ToastContainer } from "@/components/Toast";
+import AnimateOnScroll from "@/components/AnimateOnScroll";
 
 const donationAmounts = [5000, 10000, 20000, 50000];
 
@@ -75,18 +77,65 @@ export default function ApoyoPage() {
   const [donorEmail, setDonorEmail] = useState("");
   const [message, setMessage] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
+  const { toasts, addToast, removeToast } = useToast();
 
   const handleDonate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const amount = customAmount ? parseInt(customAmount) : selectedAmount;
+
+    if (!amount || amount < 1000) {
+      addToast("error", "El monto mínimo de donación es $1.000 CLP");
+      return;
+    }
+
+    if (amount > 10000000) {
+      addToast("error", "El monto máximo por transacción es $10.000.000 CLP");
+      return;
+    }
+
+    if (donorEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(donorEmail)) {
+      addToast("error", "Por favor ingresa un email válido");
+      return;
+    }
+
     setIsProcessing(true);
 
-    // Simulate payment processing
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/donations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount,
+          donorName,
+          donorEmail,
+          message,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        addToast("error", data.error || "Error al procesar la donación");
+        return;
+      }
+
+      // If Stripe returns a checkout URL, redirect
+      if (data.url) {
+        window.location.href = data.url;
+        return;
+      }
+
+      // Demo mode success
+      addToast("success", data.message || "¡Gracias por tu apoyo!");
+      setDonorName("");
+      setDonorEmail("");
+      setMessage("");
+      setCustomAmount("");
+    } catch {
+      addToast("error", "Error de conexión. Intenta nuevamente.");
+    } finally {
       setIsProcessing(false);
-      setShowSuccess(true);
-      setTimeout(() => setShowSuccess(false), 5000);
-    }, 2000);
+    }
   };
 
   const formatCLP = (amount: number) => {
@@ -222,21 +271,6 @@ export default function ApoyoPage() {
               Realizar Donación
             </h2>
           </div>
-
-          {showSuccess && (
-            <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-6 flex items-center gap-3">
-              <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0" />
-              <div>
-                <p className="font-semibold text-green-800">
-                  ¡Gracias por tu apoyo!
-                </p>
-                <p className="text-sm text-green-600">
-                  Tu donación ha sido procesada exitosamente. Recibirás un
-                  email de confirmación.
-                </p>
-              </div>
-            </div>
-          )}
 
           <form onSubmit={handleDonate} className="space-y-6">
             {/* Amount Selection */}
@@ -404,6 +438,7 @@ export default function ApoyoPage() {
           </div>
         </div>
       </div>
+      <ToastContainer toasts={toasts} onRemove={removeToast} />
     </div>
   );
 }

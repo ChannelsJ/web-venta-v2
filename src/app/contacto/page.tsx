@@ -14,6 +14,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { athleteProfile } from "@/lib/mock-data";
+import { useToast, ToastContainer } from "@/components/Toast";
 
 export default function ContactoPage() {
   const [name, setName] = useState("");
@@ -21,21 +22,52 @@ export default function ContactoPage() {
   const [subject, setSubject] = useState("");
   const [messageText, setMessageText] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
+  const { toasts, addToast, removeToast } = useToast();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (name.trim().length < 2) {
+      addToast("error", "El nombre debe tener al menos 2 caracteres");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      addToast("error", "Por favor ingresa un email válido");
+      return;
+    }
+
+    if (messageText.trim().length < 10) {
+      addToast("error", "El mensaje debe tener al menos 10 caracteres");
+      return;
+    }
+
     setIsSending(true);
 
-    setTimeout(() => {
-      setIsSending(false);
-      setShowSuccess(true);
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, subject, message: messageText }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        addToast("error", data.error || "Error al enviar el mensaje");
+        return;
+      }
+
+      addToast("success", data.message || "¡Mensaje enviado correctamente!");
       setName("");
       setEmail("");
       setSubject("");
       setMessageText("");
-      setTimeout(() => setShowSuccess(false), 5000);
-    }, 1500);
+    } catch {
+      addToast("error", "Error de conexión. Intenta nuevamente.");
+    } finally {
+      setIsSending(false);
+    }
   };
 
   return (
@@ -227,20 +259,6 @@ export default function ContactoPage() {
                 quieres enviar palabras de aliento? ¡Escríbeme!
               </p>
 
-              {showSuccess && (
-                <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-6 flex items-center gap-3">
-                  <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0" />
-                  <div>
-                    <p className="font-semibold text-green-800">
-                      ¡Mensaje enviado!
-                    </p>
-                    <p className="text-sm text-green-600">
-                      Gracias por tu mensaje. Te responderé lo antes posible.
-                    </p>
-                  </div>
-                </div>
-              )}
-
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -358,6 +376,7 @@ export default function ContactoPage() {
           </div>
         </div>
       </div>
+      <ToastContainer toasts={toasts} onRemove={removeToast} />
     </div>
   );
 }
